@@ -15,5 +15,3 @@ services:
         value: /tmp/edusphere-data
       - key: UPLOAD_DIR
         value: /tmp/edusphere-uploads
-      - key: APP_ORIGIN
-        sync: false
