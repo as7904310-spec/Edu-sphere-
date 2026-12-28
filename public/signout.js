@@ -10,3 +10,6 @@
   button.onclick = () => document.querySelector("#logout").click();
   document.querySelector(".top-actions").appendChild(button);
 })();
+
+// Load lesson tabs and the AI chat.
+document.body.appendChild(Object.assign(document.createElement("script"), { src: "/lessons.js" }));
