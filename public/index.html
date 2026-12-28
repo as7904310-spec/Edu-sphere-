@@ -14,19 +14,93 @@
 <section id="authView" class="auth-shell">
   <div class="auth-brand"><img class="brand-logo" src="/edusphere-icon.png" alt="EduSphere project icon"><span>Edu<span class="brand-blue">Sphere</span></span></div>
   <div class="auth-card">
-    <div class="eyebrow">YOUR LEARNING SPACE</div><h1 id="authTitle">Welcome back</h1><p class="muted" id="authSub">Sign in to continue your learning journey.</p>
+    <div class="eyebrow">YOUR LEARNING SPACE</div>
+    <h1 id="authTitle">Welcome back</h1>
+    <p class="muted" id="authSub">Sign in to continue your learning journey.</p>
+
     <form id="authForm">
-      <div id="nameField" class="field hidden"><label>Full name</label><input name="name" placeholder="Your full name"></div>
-      <div class="field"><label>Email address</label><input name="email" type="email" required placeholder="you@example.com"></div>
-      <div class="field"><label>Password</label><input name="password" type="password" minlength="8" required placeholder="At least 8 characters"></div>
-      <div id="roleField" class="field hidden"><label>Account type</label><select name="role"><option value="student">Student</option><option value="lecturer">Lecturer / Teacher</option></select></div>
-      <div id="departmentField" class="field hidden"><label>Department (optional)</label><input name="department" placeholder="e.g. Computer Science"></div>
-      <button class="btn primary full" id="authSubmit">Sign in <span>→</span></button>
+      <!-- Shared -->
+      <div id="nameField" class="field hidden">
+        <label>Full name</label>
+        <input name="name" id="nameInput" placeholder="Your full name" autocomplete="name">
+      </div>
+      <div class="field">
+        <label>Email address</label>
+        <input name="email" type="email" required placeholder="you@example.com" autocomplete="email">
+      </div>
+      <div class="field">
+        <label>Password</label>
+        <input name="password" type="password" minlength="10" required placeholder="At least 10 characters" autocomplete="current-password">
+      </div>
+
+      <!-- Role selector (signup only) -->
+      <div id="roleField" class="field hidden">
+        <label>I am a…</label>
+        <select name="role" id="roleSelect">
+          <option value="student">Student</option>
+          <option value="lecturer">Lecturer / Teacher</option>
+        </select>
+      </div>
+
+      <!-- Student-specific fields -->
+      <div id="studentFields" class="hidden">
+        <div class="field">
+          <label>Programme / Course of study (optional)</label>
+          <input name="programme" id="programmeInput" placeholder="e.g. B.Sc. Computer Science">
+        </div>
+        <div class="field">
+          <label>Department (optional)</label>
+          <input name="department" id="studentDept" placeholder="e.g. Computer Science">
+        </div>
+        <div class="field">
+          <label>Level / Year (optional)</label>
+          <select name="level">
+            <option value="">Select level</option>
+            <option value="100">100 Level / Year 1</option>
+            <option value="200">200 Level / Year 2</option>
+            <option value="300">300 Level / Year 3</option>
+            <option value="400">400 Level / Year 4</option>
+            <option value="500">500 Level / Year 5</option>
+            <option value="postgrad">Postgraduate</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Lecturer-specific fields -->
+      <div id="lecturerFields" class="hidden">
+        <div class="field">
+          <label>Department <span style="color:#e11">*</span></label>
+          <input name="department" id="lecturerDept" placeholder="e.g. Computer Science" required>
+        </div>
+        <div class="field">
+          <label>Staff / Employee ID (optional)</label>
+          <input name="staff_id" placeholder="Institution staff number">
+        </div>
+        <div class="field">
+          <label>Title / Rank (optional)</label>
+          <select name="title">
+            <option value="">Select title</option>
+            <option value="Mr">Mr</option>
+            <option value="Mrs">Mrs</option>
+            <option value="Ms">Ms</option>
+            <option value="Dr">Dr</option>
+            <option value="Prof">Prof</option>
+            <option value="Engr">Engr</option>
+          </select>
+        </div>
+        <p class="muted" style="font-size:0.85rem;margin-top:-4px">Lecturer accounts may require administrator approval before full access is granted.</p>
+      </div>
+
+      <button class="btn primary full" id="authSubmit" type="submit">Sign in <span>→</span></button>
     </form>
-    <div class="auth-tools"><button class="link-btn" id="forgotPassword">Forgot password?</button></div>
+
+    <div class="auth-tools"><button class="link-btn" id="forgotPassword" type="button">Forgot password?</button></div>
     <div class="auth-divider"><span>OR CONTINUE WITH</span></div>
-    <div id="googleButton" class="google-button-wrap"><button class="btn secondary full" id="googleSignIn" type="button">Continue with Google</button></div>
-    <div class="auth-switch"><span id="switchText">New to EduSphere?</span> <button class="link-btn" id="switchAuth">Create an account</button></div>
+    <div id="googleButton" class="google-button-wrap">
+      <button class="btn secondary full" id="googleSignIn" type="button">Continue with Google</button>
+    </div>
+    <p class="muted" style="font-size:0.8rem;text-align:center;margin-top:8px">Google sign-in creates a <b>student</b> account by default. Lecturers should register with email or contact an admin.</p>
+    <div class="auth-switch"><span id="switchText">New to EduSphere?</span> <button class="link-btn" id="switchAuth" type="button">Create an account</button></div>
     <p class="demo-note">Demo accounts: admin@edusphere.local · lecturer@edusphere.local · student@edusphere.local<br>Password: <b>ChangeMe123!</b></p>
   </div>
   <div class="auth-foot">© 2026 EduSphere. Learn without limits.</div>
@@ -64,4 +138,5 @@
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="/app.js"></script>
 <script src="/signout.js"></script>
-</body></html>
+</body>
+</html>
