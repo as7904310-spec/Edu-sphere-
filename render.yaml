@@ -18,3 +18,10 @@ services:
         value: /tmp/edusphere-data
       - key: UPLOAD_DIR
         value: /tmp/edusphere-uploads
+      - key: AI_API_URL
+        value: https://generativelanguage.googleapis.com/v1beta/openai/chat/completions
+      - key: AI_MODEL
+        value: gemini-3.8-flash
+      # Secret: enter the value in the Render dashboard, never in this file.
+      - key: AI_API_KEY
+        sync: false
