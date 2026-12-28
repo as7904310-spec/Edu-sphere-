@@ -2,7 +2,7 @@ services:
   - type: web
     name: edusphere
     runtime: docker
-    plan: starter
+    plan: free
     healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
@@ -12,12 +12,8 @@ services:
       - key: JWT_SECRET
         generateValue: true
       - key: DATA_DIR
-        value: /var/data
+        value: /tmp/edusphere-data
       - key: UPLOAD_DIR
-        value: /var/data/uploads
+        value: /tmp/edusphere-uploads
       - key: APP_ORIGIN
         sync: false
-    disk:
-      name: edusphere-data
-      mountPath: /var/data
-      sizeGB: 1
