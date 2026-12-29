@@ -17,3 +17,27 @@ document.body.appendChild(Object.assign(document.createElement("script"), { src:
 
 // Load the homepage and sign-in tabs.
 document.body.appendChild(Object.assign(document.createElement("script"), { src: "/welcome.js" }));
+
+// If the server has lost this account, sign out and explain.
+(() => {
+  const realFetch = window.fetch.bind(window);
+  let handled = false;
+  window.fetch = async (...args) => {
+    const response = await realFetch(...args);
+    if (response.status === 401 && !handled) {
+      const data = await response.clone().json().catch(() => ({}));
+      if (/account is unavailable/i.test(data.error || "")) {
+        handled = true;
+        alert("The server restarted and your account was erased. Please create your account again.");
+        localStorage.clear();
+        location.reload();
+      }
+    }
+    return response;
+  };
+  // Check a saved login as soon as the page opens.
+  for (let i = 0; i < localStorage.length; i++) {
+    const value = localStorage.getItem(localStorage.key(i)) || "";
+    if (value.split(".").length === 3) window.fetch("/api/lessons", { headers: { Authorization: "Bearer " + value } }).catch(() => {});
+  }
+})();
