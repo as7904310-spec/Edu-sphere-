@@ -21,7 +21,7 @@
     "multer": "^1.4.5-lts.1",
     "google-auth-library": "^9.15.1",
     "nodemailer": "^6.10.0",
-    "@google/genai": "^2.3.0"
+    "@google/genai": "^3.8.0"
   },
   "engines": {
     "node": "20.x"
