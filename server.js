@@ -539,53 +539,43 @@ app.get("/api/certificates",auth,(req,res)=>res.json(req.user.role==="admin"?man
 app.get("/api/certificates/verify/:code",(req,res)=>{const c=one("SELECT c.*,u.name student FROM certificates c JOIN users u ON u.id=c.user_id WHERE certificate_code=?",req.params.code);if(!c)return res.status(404).json({valid:false});res.json({valid:true,certificate:c});});
 app.get("/api/analytics",auth,(req,res)=>{if(req.user.role==="student")return res.json({lessons:one("SELECT COUNT(*) n FROM lesson_progress WHERE user_id=? AND completed=1",req.user.id).n,exam_attempts:one("SELECT COUNT(*) n FROM exam_attempts WHERE student_id=?",req.user.id).n,average_exam_score:one("SELECT ROUND(AVG(objective_score),1) n FROM exam_attempts WHERE student_id=? AND objective_score IS NOT NULL",req.user.id).n,submissions:one("SELECT COUNT(*) n FROM submissions WHERE student_id=?",req.user.id).n,certificates:one("SELECT COUNT(*) n FROM certificates WHERE user_id=?",req.user.id).n});if(!["lecturer","admin"].includes(req.user.role))return res.status(403).json({error:"You do not have permission for this report."});res.json({users:one("SELECT COUNT(*) n FROM users").n,students:one("SELECT COUNT(*) n FROM users WHERE role='student'").n,lecturers:one("SELECT COUNT(*) n FROM users WHERE role='lecturer'").n,courses:one("SELECT COUNT(*) n FROM courses").n,lessons:one("SELECT COUNT(*) n FROM video_lessons").n,exam_attempts:one("SELECT COUNT(*) n FROM exam_attempts").n,average_exam_score:one("SELECT ROUND(AVG(objective_score),1) n FROM exam_attempts WHERE objective_score IS NOT NULL").n,submissions:one("SELECT COUNT(*) n FROM submissions").n,certificates:one("SELECT COUNT(*) n FROM certificates").n,monthly_signups:many("SELECT strftime('%Y-%m',created_at) month,COUNT(*) count FROM users GROUP BY month ORDER BY month DESC LIMIT 6")})});
 
-// Gemini-powered AI Study Assistant. Keep the API key on the server only.
+// Gemini-powered AI Study Assistant using Google's official Interactions API.
+const { GoogleGenAI } = require("@google/genai");
 app.post("/api/ai/chat",auth,async(req,res)=>{
   const message=typeof req.body.message==="string"?req.body.message.trim():"";
   const rawHistory=Array.isArray(req.body.history)?req.body.history:[];
   if(!message)return res.status(400).json({error:"Enter a question first."});
   if(message.length>6000)return res.status(400).json({error:"Please keep each message under 6,000 characters."});
-  if(!process.env.GEMINI_API_KEY)return res.status(503).json({error:"The AI Study Assistant is not configured yet. Please contact the EduSphere administrator."});
+  if(!process.env.GEMINI_API_KEY)return res.status(503).json({error:"The AI Study Assistant is not configured yet. Add GEMINI_API_KEY in Render Environment."});
   const history=rawHistory.slice(-10).filter(item=>
     item&&["user","assistant"].includes(item.role)&&typeof item.content==="string"&&item.content.trim()
-  ).map(item=>({role:item.role==="assistant"?"model":"user",parts:[{text:item.content.slice(0,6000)}]}));
+  ).map(item=>(item.role==="user"?"Student: ":"EduSphere tutor: ")+item.content.slice(0,6000));
+  const input=[...history,"Student: "+message].join("\n\n");
   try{
-    const model=(process.env.GEMINI_MODEL||"gemini-3.8-flash").replace(/[^a-zA-Z0-9._-]/g,"");
-    const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent",{
-      method:"POST",
-      headers:{"Content-Type":"application/json","x-goog-api-key":process.env.GEMINI_API_KEY},
-      body:JSON.stringify({
-        systemInstruction:{parts:[{text:"You are EduSphere Study Assistant, a patient and encouraging academic tutor. Explain ideas in clear, student-friendly language, use examples and step-by-step reasoning, ask helpful follow-up questions, and adapt to the student's level. Help with revision plans, practice quizzes, note summaries and research guidance. Promote academic integrity: teach and guide students, but do not help them deceive educators or submit work they do not understand. If a question is ambiguous, ask for clarification. Do not invent sources, quotations or facts; be transparent when uncertain."}]},
-        contents:[...history,{role:"user",parts:[{text:message}]}],
-        generationConfig:{temperature:0.7,maxOutputTokens:1200}
-      })
+    const client=new GoogleGenAI({apiKey:process.env.GEMINI_API_KEY});
+    const model=(process.env.GEMINI_MODEL||"gemini-helium").replace(/[^a-zA-Z0-9._-]/g,"");
+    const interaction=await client.interactions.create({
+      model,
+      input,
+      system_instruction:"You are EduSphere Study Assistant, a patient and encouraging academic tutor. Explain ideas in clear, student-friendly language, use examples and step-by-step reasoning, ask helpful follow-up questions, and adapt to the student's level. Help with revision plans, practice quizzes, note summaries and research guidance. Promote academic integrity: teach and guide students, but do not help them deceive educators or submit work they do not understand. If a question is ambiguous, ask for clarification. Do not invent sources, quotations or facts; be transparent when uncertain.",
+      store:false
     });
-    const data=await response.json().catch(()=>({}));
-    if(!response.ok){
-      const providerMessage=String(data.error?.message||"Unknown provider error").slice(0,500);
-      const providerStatus=String(data.error?.status||"");
-      console.error("Gemini API request failed:",response.status,providerStatus,providerMessage);
-      if(response.status===429)return res.status(429).json({error:"The AI is receiving too many requests or its usage limit has been reached. Please try again shortly."});
-      if(response.status===401||/API_KEY_INVALID|API key not valid/i.test(providerMessage)){
-        return res.status(502).json({error:"Google says the Gemini API key is invalid or revoked. Re-copy the active API key from Google AI Studio into Render as GEMINI_API_KEY, with no quotation marks or spaces."});
-      }
-      if(response.status===403){
-        return res.status(502).json({error:"Google Gemini access denied (403): "+providerMessage+" Check the key's project, Gemini API restrictions, and project access/billing in Google AI Studio."});
-      }
-      if(response.status===404||/model.*(not found|not available)|not found.*model/i.test(providerMessage)){
-        return res.status(502).json({error:"The selected Gemini model is not available to this API key. In Render, set GEMINI_MODEL to gemini-3.8-flash, then redeploy."});
-      }
-      if(response.status===400){
-        return res.status(502).json({error:"Gemini rejected the request: "+providerMessage});
-      }
-      return res.status(502).json({error:"The AI service is temporarily unavailable. Please try again later."});
-    }
-    const reply=(data.candidates?.[0]?.content?.parts||[]).map(part=>part.text||"").join("\n").trim();
+    const reply=String(interaction.output_text||"").trim();
     if(!reply)return res.status(502).json({error:"Gemini did not return a text answer. Please try another question."});
-    res.json({reply});
+    res.json({reply,interactionId:interaction.id||null,model});
   }catch(e){
-    console.error("Gemini connection error:",e.message);
-    res.status(502).json({error:"Could not connect to the AI service. Please try again later."});
+    const providerMessage=String(e.message||"Unknown provider error").slice(0,500);
+    console.error("Gemini Interactions API request failed:",providerMessage);
+    if(/API_KEY_INVALID|API key not valid|unauthorized|401/i.test(providerMessage)){
+      return res.status(502).json({error:"Google says the Gemini API key is invalid or revoked. Create an active key in Google AI Studio and replace GEMINI_API_KEY in Render."});
+    }
+    if(/403|permission|access denied|forbidden/i.test(providerMessage)){
+      return res.status(502).json({error:"Google Gemini access denied: "+providerMessage+" Check the API key's Google project and Gemini API access."});
+    }
+    if(/404|not found|not supported/i.test(providerMessage)){
+      return res.status(502).json({error:"The selected Gemini model or Interactions API endpoint is unavailable: "+providerMessage+" Check GEMINI_MODEL in Render."});
+    }
+    res.status(502).json({error:"Gemini could not complete the request: "+providerMessage});
   }
 });
 
