@@ -5,8 +5,9 @@
   button.type = "button";
   button.title = "Sign out";
   button.setAttribute("aria-label", "Sign out");
-  button.textContent = "\u23FB";
-  button.style.cssText = "border:0;background:transparent;color:inherit;font-size:22px;padding:8px;cursor:pointer";
+  // Plain words: some phones have no glyph for the power symbol.
+  button.textContent = "Sign out";
+  button.style.cssText = "border:0;background:transparent;color:inherit;font-size:13px;font-weight:700;padding:8px 0;cursor:pointer";
   button.onclick = () => document.querySelector("#logout").click();
   document.querySelector(".top-actions").appendChild(button);
 })();
