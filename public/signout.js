@@ -13,3 +13,6 @@
 
 // Load lesson tabs and the AI chat.
 document.body.appendChild(Object.assign(document.createElement("script"), { src: "/lessons.js" }));
+
+// Load the homepage and sign-in tabs.
+document.body.appendChild(Object.assign(document.createElement("script"), { src: "/welcome.js" }));
