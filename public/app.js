@@ -120,9 +120,26 @@ async function showNotifications(){const items=await api("/notifications");$("#c
 async function showCertificates(){const items=await api("/certificates");$("#content").innerHTML=head("Certificates","View and verify your academic achievements.",["lecturer","admin"].includes(user.role)?btn("+ Issue certificate","issue-certificate","primary"):"")+`<section class="panel">${items.map(c=>`<div class="list-row"><div><b>${esc(c.title)}</b><small>Certificate code: ${esc(c.certificate_code)} · Issued ${esc(c.issued_at)}</small></div><button class="link-btn row-end" data-action="copy-cert:${esc(c.certificate_code)}">Copy code</button></div>`).join("")||empty("No certificates have been issued to your account yet.")}</section>`}
 async function showAnalytics(){const a=await api("/analytics");const student=user.role==="student";$("#content").innerHTML=head(student?"My learning analytics":"Platform analytics",student?"Track your own learning activity and achievements.":"A live snapshot of engagement, learning activity and outcomes.")+`<div class="grid">${student?stat("Completed lessons",a.lessons,"▶"):stat("Users",a.users,"◎")}${student?stat("Exam attempts",a.exam_attempts,"◷"):stat("Students",a.students,"♙")}${student?stat("Average exam score",(a.average_exam_score??0)+"%","✓"):stat("Courses",a.courses,"▤")}${student?stat("Assignments submitted",a.submissions,"☑"):stat("Video lessons",a.lessons,"▶")}${stat("Certificates",a.certificates,"♜")}</div>${student?"":`<section class="panel"><h3>Recent monthly registrations</h3>${(a.monthly_signups||[]).map(m=>`<div class="list-row"><b>${esc(m.month)}</b><span class="row-end">${m.count} new accounts</span></div>`).join("")||empty("Registration history will appear here.")}</section>`}`}
 async function showAssistant(){
- $("#content").innerHTML=head("AI study assistant","A learning companion for explanations, revision and research planning.")+
- `<section class="panel"><div class="chat-box" id="chatBox"><div class="bubble">Hello ${esc(user.name.split(" ")[0])}! I'm your EduSphere Study Assistant. Ask me to explain a concept, summarise notes, create practice questions or plan your revision.</div></div><form id="chatForm" class="chat-compose"><input class="search" name="message" required placeholder="Ask an academic question…"><button class="btn primary">Send</button></form><p class="subtle">Use AI to understand and practise. Always submit your own original academic work.</p></section>`;
- $("#chatForm").onsubmit=async e=>{e.preventDefault();const input=e.target.message,msg=input.value;input.value="";const box=$("#chatBox");box.innerHTML+=`<div class="bubble mine">${esc(msg)}</div><div class="bubble">Thinking…</div>`;box.scrollTop=box.scrollHeight;try{const r=await api("/ai/chat",{method:"POST",body:JSON.stringify({message:msg})});box.lastElementChild.textContent=r.reply}catch(err){box.lastElementChild.textContent=err.message}};
+ const chatHistory=[];
+ $("#content").innerHTML=head("AI study assistant","Your personal Gemini-powered learning companion for explanations, revision, quizzes and research guidance.")+
+ `<section class="panel"><div class="chat-box" id="chatBox"><div class="bubble">Hello ${esc(user.name.split(" ")[0])}! I'm your EduSphere Study Assistant, powered by Google Gemini. Ask me to explain a difficult topic, summarise your notes, create practice questions or build a revision plan.</div></div><form id="chatForm" class="chat-compose"><input class="search" name="message" required maxlength="6000" placeholder="Ask an academic question…"><button class="btn primary">Send</button></form><p class="subtle">Your conversation stays in this page session. Use AI to understand and practise; always submit your own original academic work.</p></section>`;
+ $("#chatForm").onsubmit=async e=>{
+  e.preventDefault();
+  const input=e.target.message,msg=input.value.trim(),send=e.target.querySelector("button");
+  if(!msg)return;
+  input.value="";
+  const box=$("#chatBox"),userBubble=document.createElement("div"),answerBubble=document.createElement("div");
+  userBubble.className="bubble mine";userBubble.textContent=msg;
+  answerBubble.className="bubble";answerBubble.textContent="Thinking…";
+  box.append(userBubble,answerBubble);box.scrollTop=box.scrollHeight;send.disabled=true;send.textContent="Thinking…";
+  try{
+   const r=await api("/ai/chat",{method:"POST",body:JSON.stringify({message:msg,history:chatHistory})});
+   answerBubble.textContent=r.reply;
+   chatHistory.push({role:"user",content:msg},{role:"assistant",content:r.reply});
+   if(chatHistory.length>20)chatHistory.splice(0,chatHistory.length-20);
+  }catch(err){answerBubble.textContent=err.message}
+  finally{send.disabled=false;send.textContent="Send";input.focus();box.scrollTop=box.scrollHeight}
+ };
 }
 async function showCommunity(){
  const [ann,users]=await Promise.all([api("/announcements"),api("/admin/users").catch(()=>[])]);
