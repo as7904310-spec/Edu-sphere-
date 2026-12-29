@@ -12,9 +12,41 @@ function toast(msg){const t=$("#toast");t.textContent=msg;t.classList.add("show"
 function esc(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function showAuth(){ $("#authView").classList.remove("hidden");$("#appView").classList.add("hidden"); }
 function saveSession(d){token=d.token;user=d.user;localStorage.setItem("edu_token",token);localStorage.setItem("edu_user",JSON.stringify(user));showApp();loadPage("overview")}
-async function setupGoogle(){try{const cfg=await fetch("/api/config").then(r=>r.json());if(!cfg.googleClientId){$("#googleSignIn").title="Google sign-in requires GOOGLE_CLIENT_ID configuration";return;}const wait=()=>{if(!window.google?.accounts?.id)return setTimeout(wait,250);google.accounts.id.initialize({client_id:cfg.googleClientId,callback:async response=>{try{const d=await api("/auth/google",{method:"POST",body:JSON.stringify({credential:response.credential})});saveSession(d)}catch(e){toast(e.message)}}});google.accounts.id.renderButton($("#googleButton"),{theme:"outline",size:"large",shape:"pill",text:"continue_with",width:Math.min(340,$("#googleButton").clientWidth||300)});};wait()}catch(e){console.warn("Google sign-in setup unavailable",e)}}
+async function setupGoogle(){
+ const wrapper=$("#googleButton"),fallback=$("#googleSignIn");
+ if(!wrapper||!fallback)return;
+ const showFallback=(message,disabled=false)=>{fallback.disabled=disabled;fallback.textContent=message;fallback.title=message;};
+ try{
+  const response=await fetch("/api/config",{cache:"no-store"});
+  if(!response.ok)throw new Error("Could not load Google sign-in settings.");
+  const cfg=await response.json();
+  if(!cfg.googleClientId){showFallback("Google sign-in not configured",true);return;}
+  let attempts=0;
+  const waitForGoogle=()=>{
+   if(window.google?.accounts?.id){
+    google.accounts.id.initialize({
+     client_id:cfg.googleClientId,
+     callback:async result=>{
+      if(!result?.credential){toast("Google did not return a sign-in credential. Please try again.");return;}
+      fallback.disabled=true;
+      try{const data=await api("/auth/google",{method:"POST",body:JSON.stringify({credential:result.credential})});saveSession(data)}
+      catch(error){toast(error.message)}
+      finally{fallback.disabled=false}
+     }
+    });
+    wrapper.innerHTML="";
+    google.accounts.id.renderButton(wrapper,{theme:"outline",size:"large",shape:"pill",text:"continue_with",width:Math.min(340,wrapper.clientWidth||300)});
+    return;
+   }
+   attempts++;
+   if(attempts>=40){showFallback("Google sign-in unavailable — reload page",false);return;}
+   setTimeout(waitForGoogle,250);
+  };
+  waitForGoogle();
+ }catch(error){console.warn("Google sign-in setup unavailable",error);showFallback("Google sign-in unavailable — try again",false);}
+}
 $("#forgotPassword").onclick=async()=>{const email=prompt("Enter the email address on your EduSphere account:");if(!email)return;try{const r=await api("/auth/forgot-password",{method:"POST",body:JSON.stringify({email})});toast(r.message)}catch(e){toast(e.message)}};
-$("#googleSignIn").onclick=()=>{if(!window.google?.accounts?.id){toast("Google sign-in is not configured yet. See the setup guide.");return;}google.accounts.id.prompt()};
+$("#googleSignIn").onclick=()=>{if(!window.google?.accounts?.id){toast("Google sign-in is not ready. Check the Google Client ID in Render, then reload.");return;}toast("Use the Google sign-in button above to continue.")};
 async function handleResetLink(){const params=new URLSearchParams(location.search),reset=params.get("reset"),verify=params.get("verify");if(verify){try{const r=await fetch("/api/auth/verify-email",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:verify})}).then(async x=>{const d=await x.json();if(!x.ok)throw Error(d.error);return d});toast(r.message)}catch(e){toast(e.message)}history.replaceState({},"",location.pathname);return}if(!reset)return;const password=prompt("Enter a new password (at least 10 characters):");if(password){try{const r=await fetch("/api/auth/reset-password",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:reset,password})}).then(async x=>{const d=await x.json();if(!x.ok)throw Error(d.error);return d});toast(r.message)}catch(e){toast(e.message)}}history.replaceState({},"",location.pathname)}
 function showApp(){ $("#authView").classList.add("hidden");$("#appView").classList.remove("hidden");$("#userName").textContent=user.name;$("#userRole").textContent=user.role+" account";$("#avatar").textContent=user.name.split(" ").map(x=>x[0]).slice(0,2).join("").toUpperCase();$("#today").textContent=new Intl.DateTimeFormat("en",{weekday:"short",month:"short",day:"numeric"}).format(new Date());}
 function authMode(){ $("#authTitle").textContent=signup?"Create your account":"Welcome back";$("#authSub").textContent=signup?"Join a community built for better learning.":"Sign in to continue your learning journey.";$("#nameField,#roleField,#departmentField").classList.toggle("hidden",!signup);$("#authSubmit").innerHTML=signup?"Create account <span>→</span>":"Sign in <span>→</span>";$("#switchText").textContent=signup?"Already have an account?":"New to EduSphere?";$("#switchAuth").textContent=signup?"Sign in":"Create an account";}
