@@ -566,8 +566,11 @@ app.post("/api/ai/chat",auth,async(req,res)=>{
       const providerStatus=String(data.error?.status||"");
       console.error("Gemini API request failed:",response.status,providerStatus,providerMessage);
       if(response.status===429)return res.status(429).json({error:"The AI is receiving too many requests or its usage limit has been reached. Please try again shortly."});
-      if(response.status===401||response.status===403||/API_KEY_INVALID|API key not valid/i.test(providerMessage)){
-        return res.status(502).json({error:"Gemini rejected the API key or the key does not have permission to use this model. Check the GEMINI_API_KEY value in Render and confirm the Gemini API is enabled for its Google project."});
+      if(response.status===401||/API_KEY_INVALID|API key not valid/i.test(providerMessage)){
+        return res.status(502).json({error:"Google says the Gemini API key is invalid or revoked. Re-copy the active API key from Google AI Studio into Render as GEMINI_API_KEY, with no quotation marks or spaces."});
+      }
+      if(response.status===403){
+        return res.status(502).json({error:"Google Gemini access denied (403): "+providerMessage+" Check the key's project, Gemini API restrictions, and project access/billing in Google AI Studio."});
       }
       if(response.status===404||/model.*(not found|not available)|not found.*model/i.test(providerMessage)){
         return res.status(502).json({error:"The selected Gemini model is not available to this API key. In Render, set GEMINI_MODEL to gemini-3.8-flash, then redeploy."});
