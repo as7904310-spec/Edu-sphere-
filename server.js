@@ -539,18 +539,41 @@ app.get("/api/certificates",auth,(req,res)=>res.json(req.user.role==="admin"?man
 app.get("/api/certificates/verify/:code",(req,res)=>{const c=one("SELECT c.*,u.name student FROM certificates c JOIN users u ON u.id=c.user_id WHERE certificate_code=?",req.params.code);if(!c)return res.status(404).json({valid:false});res.json({valid:true,certificate:c});});
 app.get("/api/analytics",auth,(req,res)=>{if(req.user.role==="student")return res.json({lessons:one("SELECT COUNT(*) n FROM lesson_progress WHERE user_id=? AND completed=1",req.user.id).n,exam_attempts:one("SELECT COUNT(*) n FROM exam_attempts WHERE student_id=?",req.user.id).n,average_exam_score:one("SELECT ROUND(AVG(objective_score),1) n FROM exam_attempts WHERE student_id=? AND objective_score IS NOT NULL",req.user.id).n,submissions:one("SELECT COUNT(*) n FROM submissions WHERE student_id=?",req.user.id).n,certificates:one("SELECT COUNT(*) n FROM certificates WHERE user_id=?",req.user.id).n});if(!["lecturer","admin"].includes(req.user.role))return res.status(403).json({error:"You do not have permission for this report."});res.json({users:one("SELECT COUNT(*) n FROM users").n,students:one("SELECT COUNT(*) n FROM users WHERE role='student'").n,lecturers:one("SELECT COUNT(*) n FROM users WHERE role='lecturer'").n,courses:one("SELECT COUNT(*) n FROM courses").n,lessons:one("SELECT COUNT(*) n FROM video_lessons").n,exam_attempts:one("SELECT COUNT(*) n FROM exam_attempts").n,average_exam_score:one("SELECT ROUND(AVG(objective_score),1) n FROM exam_attempts WHERE objective_score IS NOT NULL").n,submissions:one("SELECT COUNT(*) n FROM submissions").n,certificates:one("SELECT COUNT(*) n FROM certificates").n,monthly_signups:many("SELECT strftime('%Y-%m',created_at) month,COUNT(*) count FROM users GROUP BY month ORDER BY month DESC LIMIT 6")})});
 
-// AI adapter: configure AI_API_URL and AI_API_KEY for a compatible chat-completions endpoint.
+// Gemini-powered AI Study Assistant. Keep the API key on the server only.
 app.post("/api/ai/chat",auth,async(req,res)=>{
-  const {message,history=[]}=req.body;
-  if(!message?.trim())return res.status(400).json({error:"Enter a question first."});
-  if(!process.env.AI_API_URL||!process.env.AI_API_KEY)
-    return res.json({reply:"The AI Study Assistant is ready to connect. Add AI_API_URL and AI_API_KEY to the server .env file to enable live AI responses. Meanwhile, try asking a lecturer or using the library and course resources. I can help you learn concepts, plan revision and practise—not complete graded work dishonestly."});
+  const message=typeof req.body.message==="string"?req.body.message.trim():"";
+  const rawHistory=Array.isArray(req.body.history)?req.body.history:[];
+  if(!message)return res.status(400).json({error:"Enter a question first."});
+  if(message.length>6000)return res.status(400).json({error:"Please keep each message under 6,000 characters."});
+  if(!process.env.GEMINI_API_KEY)return res.status(503).json({error:"The AI Study Assistant is not configured yet. Please contact the EduSphere administrator."});
+  const history=rawHistory.slice(-10).filter(item=>
+    item&&["user","assistant"].includes(item.role)&&typeof item.content==="string"&&item.content.trim()
+  ).map(item=>({role:item.role==="assistant"?"model":"user",parts:[{text:item.content.slice(0,6000)}]}));
   try{
-    const response=await fetch(process.env.AI_API_URL,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+process.env.AI_API_KEY},
-      body:JSON.stringify({model:process.env.AI_MODEL||"gpt-4o-mini",messages:[{role:"system",content:"You are EduSphere Study Assistant. Teach concepts clearly, encourage academic integrity, and do not produce deceptive work for submission."},...history.slice(-8),{role:"user",content:message}]})});
-    const data=await response.json();
-    res.json({reply:data.choices?.[0]?.message?.content||"I couldn't generate a response. Please try again."});
-  }catch(e){res.status(502).json({error:"AI service is temporarily unavailable."});}
+    const model=(process.env.GEMINI_MODEL||"gemini-2.5-flash").replace(/[^a-zA-Z0-9._-]/g,"");
+    const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent",{
+      method:"POST",
+      headers:{"Content-Type":"application/json","x-goog-api-key":process.env.GEMINI_API_KEY},
+      body:JSON.stringify({
+        systemInstruction:{parts:[{text:"You are EduSphere Study Assistant, a patient and encouraging academic tutor. Explain ideas in clear, student-friendly language, use examples and step-by-step reasoning, ask helpful follow-up questions, and adapt to the student's level. Help with revision plans, practice quizzes, note summaries and research guidance. Promote academic integrity: teach and guide students, but do not help them deceive educators or submit work they do not understand. If a question is ambiguous, ask for clarification. Do not invent sources, quotations or facts; be transparent when uncertain."}]},
+        contents:[...history,{role:"user",parts:[{text:message}]}],
+        generationConfig:{temperature:0.7,maxOutputTokens:1200}
+      })
+    });
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok){
+      console.error("Gemini API request failed:",response.status,data.error?.message||"Unknown provider error");
+      if(response.status===429)return res.status(429).json({error:"The AI is receiving too many requests or its usage limit has been reached. Please try again shortly."});
+      if(response.status===400)return res.status(502).json({error:"Gemini could not process that request. Please rephrase your question."});
+      return res.status(502).json({error:"The AI service is temporarily unavailable. Please try again later."});
+    }
+    const reply=(data.candidates?.[0]?.content?.parts||[]).map(part=>part.text||"").join("\n").trim();
+    if(!reply)return res.status(502).json({error:"Gemini did not return a text answer. Please try another question."});
+    res.json({reply});
+  }catch(e){
+    console.error("Gemini connection error:",e.message);
+    res.status(502).json({error:"Could not connect to the AI service. Please try again later."});
+  }
 });
 
 app.get("*",(req,res)=>res.sendFile(path.join(__dirname,"public","index.html")));
