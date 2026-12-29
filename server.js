@@ -550,7 +550,7 @@ app.post("/api/ai/chat",auth,async(req,res)=>{
     item&&["user","assistant"].includes(item.role)&&typeof item.content==="string"&&item.content.trim()
   ).map(item=>({role:item.role==="assistant"?"model":"user",parts:[{text:item.content.slice(0,6000)}]}));
   try{
-    const model=(process.env.GEMINI_MODEL||"gemini-2.5-flash").replace(/[^a-zA-Z0-9._-]/g,"");
+    const model=(process.env.GEMINI_MODEL||"gemini-3.8-flash").replace(/[^a-zA-Z0-9._-]/g,"");
     const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent",{
       method:"POST",
       headers:{"Content-Type":"application/json","x-goog-api-key":process.env.GEMINI_API_KEY},
@@ -562,9 +562,19 @@ app.post("/api/ai/chat",auth,async(req,res)=>{
     });
     const data=await response.json().catch(()=>({}));
     if(!response.ok){
-      console.error("Gemini API request failed:",response.status,data.error?.message||"Unknown provider error");
+      const providerMessage=String(data.error?.message||"Unknown provider error").slice(0,500);
+      const providerStatus=String(data.error?.status||"");
+      console.error("Gemini API request failed:",response.status,providerStatus,providerMessage);
       if(response.status===429)return res.status(429).json({error:"The AI is receiving too many requests or its usage limit has been reached. Please try again shortly."});
-      if(response.status===400)return res.status(502).json({error:"Gemini could not process that request. Please rephrase your question."});
+      if(response.status===401||response.status===403||/API_KEY_INVALID|API key not valid/i.test(providerMessage)){
+        return res.status(502).json({error:"Gemini rejected the API key or the key does not have permission to use this model. Check the GEMINI_API_KEY value in Render and confirm the Gemini API is enabled for its Google project."});
+      }
+      if(response.status===404||/model.*(not found|not available)|not found.*model/i.test(providerMessage)){
+        return res.status(502).json({error:"The selected Gemini model is not available to this API key. In Render, set GEMINI_MODEL to gemini-3.8-flash, then redeploy."});
+      }
+      if(response.status===400){
+        return res.status(502).json({error:"Gemini rejected the request: "+providerMessage});
+      }
       return res.status(502).json({error:"The AI service is temporarily unavailable. Please try again later."});
     }
     const reply=(data.candidates?.[0]?.content?.parts||[]).map(part=>part.text||"").join("\n").trim();
