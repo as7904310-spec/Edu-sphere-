@@ -218,28 +218,35 @@ app.post("/api/auth/login", async (req,res)=>{
 // Google Identity Services: send the Google ID token from the browser; verify it server-side.
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 app.post("/api/auth/google",async(req,res)=>{
-  if(!process.env.GOOGLE_CLIENT_ID) return res.status(503).json({error:"Google sign-in is not configured yet. Add GOOGLE_CLIENT_ID to .env."});
+  if(!process.env.GOOGLE_CLIENT_ID) return res.status(503).json({error:"Google sign-in is not configured. The administrator must add GOOGLE_CLIENT_ID in Render."});
+  const credential=req.body?.credential;
+  if(typeof credential!=="string" || !credential) return res.status(400).json({error:"Google did not return a sign-in credential. Please try again."});
   try {
-    const ticket=await googleClient.verifyIdToken({idToken:req.body.credential,audience:process.env.GOOGLE_CLIENT_ID});
+    const ticket=await googleClient.verifyIdToken({idToken:credential,audience:process.env.GOOGLE_CLIENT_ID});
     const payload=ticket.getPayload();
-    if(!payload?.email || !payload.email_verified) return res.status(401).json({error:"Google email must be verified."});
-    let account=one("SELECT * FROM users WHERE email=?",payload.email.toLowerCase());
+    if(!payload?.sub || !payload.email || payload.email_verified!==true) return res.status(401).json({error:"Google email must be verified before signing in."});
+    const email=payload.email.toLowerCase().trim();
+    let account=one("SELECT * FROM users WHERE email=?",email);
     if(!account){
       const info=db.prepare("INSERT INTO users(name,email,password,role,google_sub,email_verified) VALUES(?,?,?,?,?,1)")
-        .run(payload.name||payload.email.split("@")[0],payload.email.toLowerCase(),await bcrypt.hash(crypto.randomBytes(40).toString("hex"),12),"student",payload.sub);
+        .run(payload.name||email.split("@")[0],email,await bcrypt.hash(crypto.randomBytes(40).toString("hex"),12),"student",payload.sub);
       account=one("SELECT * FROM users WHERE id=?",info.lastInsertRowid);
     } else {
       if(!account.active) return res.status(403).json({error:"This account has been suspended."});
-      // An unverified account may have been registered by someone else using this email,
-      // so its old password must stop working once the real owner signs in with Google.
+      if(account.google_sub && account.google_sub!==payload.sub) return res.status(409).json({error:"This EduSphere account is already linked to a different Google account. Contact the administrator for help."});
+      // Google has verified ownership of this email. Disable the old password only
+      // when the existing EduSphere email was not previously verified.
       if(!account.email_verified){
         db.prepare("UPDATE users SET password=? WHERE id=?").run(await bcrypt.hash(crypto.randomBytes(40).toString("hex"),12),account.id);
       }
-      db.prepare("UPDATE users SET google_sub=COALESCE(google_sub,?),email_verified=1 WHERE id=?").run(payload.sub,account.id);
+      db.prepare("UPDATE users SET google_sub=?,email_verified=1 WHERE id=?").run(payload.sub,account.id);
       account=one("SELECT * FROM users WHERE id=?",account.id);
     }
     res.json({token:jwt.sign({id:account.id,role:account.role},SECRET,{expiresIn:"12h"}),user:safeUser(account)});
-  } catch(e){res.status(401).json({error:"Google sign-in could not be verified."});}
+  } catch(e){
+    console.error("Google sign-in verification failed:",e.message);
+    res.status(401).json({error:"Google sign-in could not be verified. Please try again."});
+  }
 });
 // Password reset requests do not reveal whether an email exists. Configure SMTP to deliver the link.
 app.post("/api/auth/forgot-password",async(req,res)=>{
