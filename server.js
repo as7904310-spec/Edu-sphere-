@@ -565,6 +565,7 @@ app.post("/api/ai/chat",auth,async(req,res)=>{
     res.json({reply,interactionId:interaction.id||null,model});
   }catch(e){
     const providerMessage=String(e.message||"Unknown provider error").slice(0,500);
+    console.error("Gemini detail:", e.status, e.body || e.error || e.cause);
     console.error("Gemini Interactions API request failed:",providerMessage);
     if(/API_KEY_INVALID|API key not valid|unauthorized|401/i.test(providerMessage)){
       return res.status(502).json({error:"Google says the Gemini API key is invalid or revoked. Create an active key in Google AI Studio and replace GEMINI_API_KEY in Render."});
