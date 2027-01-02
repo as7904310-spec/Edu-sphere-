@@ -572,7 +572,7 @@ app.post("/api/ai/chat",auth,async(req,res)=>{
     if(/API_KEY_INVALID|API key not valid|unauthorized|401/i.test(diagnostic)){
       return res.status(502).json({error:"Google says the Gemini API key is invalid or revoked. Create an active key in Google AI Studio and replace GEMINI_API_KEY in Render."});
     }
-    if(/403|permission|access denied|forbidden/i.test(providerMessage)){
+    if(/403|permission|access denied|forbidden/i.test(diagnostic)){
       return res.status(502).json({error:"Google Gemini access denied: "+providerMessage+" Check the API key's Google project and Gemini API access."});
     }
     if(/404|not found|not supported/i.test(providerMessage)){
