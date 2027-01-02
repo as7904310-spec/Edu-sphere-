@@ -553,7 +553,7 @@ app.post("/api/ai/chat",auth,async(req,res)=>{
   const input=[...history,"Student: "+message].join("\n\n");
   try{
     const client=new GoogleGenAI({apiKey:process.env.GEMINI_API_KEY});
-    const model=(process.env.GEMINI_MODEL||"gemini-helium").replace(/[^a-zA-Z0-9._-]/g,"");
+    const model=(process.env.GEMINI_MODEL||"gemini-4-hydrogen").replace(/[^a-zA-Z0-9._-]/g,"");
     const interaction=await client.interactions.create({
       model,
       input,
@@ -564,19 +564,21 @@ app.post("/api/ai/chat",auth,async(req,res)=>{
     if(!reply)return res.status(502).json({error:"Gemini did not return a text answer. Please try another question."});
     res.json({reply,interactionId:interaction.id||null,model});
   }catch(e){
-    const providerMessage=String(e.message||"Unknown provider error").slice(0,500);
-    console.error("Gemini detail:", e.status, e.body || e.error || e.cause);
-    console.error("Gemini Interactions API request failed:",providerMessage);
-    if(/API_KEY_INVALID|API key not valid|unauthorized|401/i.test(providerMessage)){
+    const providerMessage=String(e.message||"Unknown provider error");
+    const status=e.status||e.statusCode||e.response?.status||e.cause?.status;
+    const responseDetails=e.body||e.response?.data||e.response?.body||e.error||e.cause?.message||"";
+    const diagnostic=[status?"HTTP "+status:"",providerMessage,typeof responseDetails==="string"?responseDetails:JSON.stringify(responseDetails)].filter(Boolean).join(" | ").slice(0,1200);
+    console.error("Gemini Interactions API request failed:",JSON.stringify({status:status||null,message:providerMessage,response:responseDetails||null}));
+    if(/API_KEY_INVALID|API key not valid|unauthorized|401/i.test(diagnostic)){
       return res.status(502).json({error:"Google says the Gemini API key is invalid or revoked. Create an active key in Google AI Studio and replace GEMINI_API_KEY in Render."});
     }
     if(/403|permission|access denied|forbidden/i.test(providerMessage)){
       return res.status(502).json({error:"Google Gemini access denied: "+providerMessage+" Check the API key's Google project and Gemini API access."});
     }
     if(/404|not found|not supported/i.test(providerMessage)){
-      return res.status(502).json({error:"The selected Gemini model or Interactions API endpoint is unavailable: "+providerMessage+" Check GEMINI_MODEL in Render."});
+      return res.status(502).json({error:"The selected Gemini model or Interactions API endpoint is unavailable: "+diagnostic+" Check GEMINI_MODEL in Render."});
     }
-    res.status(502).json({error:"Gemini could not complete the request: "+providerMessage});
+    res.status(502).json({error:"Gemini could not complete the request: "+diagnostic});
   }
 });
 
